@@ -22,6 +22,12 @@ Demo stoppen, LIVE=1 npm start ausführen und http://localhost:3210 auf demselbe
 
 Konto hinzufügen, Gerätecode auf der Microsoft-Seite bestätigen, Minecraft-Java-Konto auswählen. Dashboard öffnen, erlaubten Server als Host oder Host:Port angeben und beitreten. Routinen nutzen den zuletzt gewählten Server und laufen täglich nach Berliner Zeit, solange der Node-Prozess läuft. Verpasste Zeiten werden nicht nachgeholt. Bei abgelaufener Sitzung kann eine neue Anmeldung nötig sein. Gleichzeitige Routinen pro Konto zeitlich versetzen, da während des Verbindungsaufbaus weitere Befehle übersprungen werden.
 
+## Schleichen und Live-Inventar
+
+Öffne das Dashboard eines verbundenen Kontos. **Schleichen** hält die Schleichtaste für diesen Bot gedrückt, bis du den Schalter ausschaltest oder die Verbindung trennst.
+
+Das **Live-Inventar** zeigt alle zwei Sekunden Hauptinventar, Schnellleiste, Rüstung und Nebenhand. Die ausgewählte Position der Schnellleiste ist markiert. Tippe auf einen belegten Platz für Name und Anzahl. Die Symbole sind vereinfacht. Du kannst keine Gegenstände verschieben. Im Demo-Modus siehst du Beispieldaten.
+
 ## Konto entfernen
 
 Auf der Kontokarte den Papierkorb wählen und mit **Konto löschen** bestätigen. Open AFK trennt den Bot und löscht die lokalen Sitzungsdateien, Routinen und Protokolle des Kontos. Verbleibende Freigaben kannst du [bei Microsoft prüfen](https://account.live.com/consent/Manage). Gib Gerätecodes niemals weiter.

@@ -687,3 +687,111 @@ article section > button {
   gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
 }
+
+.inventoryTitle {
+  border-top: 1px solid #293142;
+  margin-top: 18px;
+  padding: 8px 0;
+}
+[role="switch"] {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+[role="switch"] span {
+  width: 32px;
+  height: 18px;
+  border-radius: 20px;
+  background: #48546b;
+  padding: 3px;
+}
+[role="switch"] span:before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+[role="switch"][aria-checked="true"] span {
+  background: #416bf5;
+}
+[role="switch"][aria-checked="true"] span:before {
+  transform: translateX(14px);
+}
+.bag {
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(200px, 1fr);
+  gap: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #293142;
+}
+.bag small {
+  color: #9baac4;
+  display: block;
+  margin: 6px 0;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.slots.armor {
+  grid-template-columns: repeat(5, minmax(0, 49px));
+}
+.slot {
+  aspect-ratio: 1;
+  padding: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #202c40;
+  color: #bdd7ff;
+  border: 1px solid #364666;
+  border-radius: 6px;
+  min-width: 0;
+}
+.slot:disabled {
+  background: #10141e;
+  border-color: #263043;
+  cursor: default;
+  opacity: 1;
+}
+.slot.held {
+  border-color: #85b2ff;
+  box-shadow: inset 0 0 0 1px #85b2ff;
+}
+.slot.picked {
+  background: #345394;
+}
+.slot svg {
+  width: 55%;
+  height: auto;
+}
+.slot b {
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  color: white;
+  font: 700 11px monospace;
+  text-shadow: 0 1px 3px #000;
+}
+@media (max-width: 800px) {
+  .bag {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .slots {
+    gap: 2px;
+  }
+  .inventoryTitle {
+    flex-wrap: wrap;
+  }
+  .slot b {
+    font-size: 9px;
+  }
+  .slot {
+    border-radius: 4px;
+  }
+}

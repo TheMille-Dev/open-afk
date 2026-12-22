@@ -1,7 +1,9 @@
 const main = document.querySelector("main"),
   nav = document.querySelector("nav"),
   modal = document.querySelector("dialog");
-let pending,
+let player,
+  inspected,
+  pending,
   sequence = 0,
   loginError,
   accounts = [],
@@ -78,21 +80,23 @@ function art(canvas, i) {
 function go(p, id) {
   page = p;
   selected = id;
+  inspected = undefined;
   filter = 0;
   q = "";
   render();
 }
 async function api(data) {
   const request = ++sequence;
+  const headers = page === 3 ? { "x-player": String(selected) } : {};
   const res = await fetch(
       "/api",
       data
         ? {
             method: "POST",
-            headers: { "x-block": "1" },
+            headers: { ...headers, "x-block": "1" },
             body: JSON.stringify(data),
           }
-        : {},
+        : { headers },
     ),
     s = await res.json();
   if (request !== sequence && !data) return;
@@ -113,6 +117,7 @@ async function api(data) {
   const json = JSON.stringify(s);
   if (!data && json === last) return;
   last = json;
+  player = s.player?.id === selected ? s.player : null;
   const previous = accounts.find((a) => a.id === selected);
   loginError = s.loginError;
   accounts = s.accounts;
@@ -144,18 +149,23 @@ async function api(data) {
           '</p><button onclick="add()">Erneut versuchen</button>',
       );
   } else if (data) modal.close();
-  if (!data && page === 3 && document.activeElement.tagName === "INPUT") {
+  if (
+    (!data || data.op === "sneak") &&
+    page === 3 &&
+    document.querySelector("#player")
+  ) {
     const a = accounts.find((a) => a.id === selected);
     if (
       a &&
       a.busy === previous?.busy &&
       a.online === previous?.online &&
       a.code === previous?.code &&
-      !loginError
+      !loginError &&
+      JSON.stringify(a.tasks) === JSON.stringify(previous.tasks)
     ) {
       document.querySelector("pre").textContent =
         a.logs.join("\n") || "Keine Einträge";
-      last = null;
+      drawPlayer(a);
     } else render();
     return;
   }
@@ -278,6 +288,91 @@ function add() {
   modal.innerHTML = `<div class=row><h2>Konto hinzufügen</h2><button onclick="modal.close()">×</button></div><p style="margin:18px 0">${live ? "Anmeldung über Microsoft für Minecraft Java. Folge dem angezeigten Gerätecode." : "Im Demo-Modus werden alle Verbindungen und Befehle simuliert."}</p><form class=line onsubmit="event.preventDefault();api({op:'add',name:this.nick?.value})">${live ? "" : "<input name=nick required maxlength=16 placeholder=Spielername>"}<button class=primary>${live ? "Mit Microsoft anmelden" : "Demo-Konto erstellen"}</button></form>`;
   modal.showModal();
 }
+function drawPlayer(a) {
+  const root = document.querySelector("#player");
+  const state = player?.id === a.id ? player : null;
+  if (!a.online || !state) {
+    delete root.dataset.snapshot;
+    root.innerHTML =
+      "<p>" +
+      (a.online
+        ? "Inventar wird geladen …"
+        : "Schleichen und Inventar sind nach dem Beitritt verfügbar.") +
+      "</p>";
+    return;
+  }
+  const { slots, sneak, held } = state;
+  const groups = [
+    [/pickaxe|axe|hoe|shovel/i, "pickaxe"],
+    [/sword/i, "sword"],
+    [/shield/i, "shield"],
+    [/helmet/i, "hard-hat"],
+    [/chestplate/i, "shirt"],
+    [/diamond|emerald/i, "gem"],
+    [/bucket/i, "paint-bucket"],
+    [/torch/i, "flame"],
+    [/bread|apple|carrot|potato/i, "utensils"],
+    [/wood|log|plank/i, "trees"],
+    [/stone|dirt|sand/i, "box"],
+  ];
+  const slot = (i) => {
+    const item = slots[i],
+      active = held != null && i === 36 + held;
+    const label = item ? item.name + " × " + item.count : "Leer";
+    const glyph = item
+      ? groups.find(([re]) => re.test(item.name))?.[1] || "package"
+      : "";
+    return (
+      '<button class="slot ' +
+      (active ? "held " : "") +
+      (inspected === i ? "picked" : "") +
+      '" title="' +
+      esc(label) +
+      '" aria-label="' +
+      esc(label) +
+      '" ' +
+      (item ? 'onclick="inspectSlot(' + i + ')"' : "disabled") +
+      ">" +
+      (item
+        ? icon(glyph) + (item.count > 1 ? "<b>" + item.count + "</b>" : "")
+        : "") +
+      "</button>"
+    );
+  };
+  const row = (start, n) =>
+    Array.from({ length: n }, (_, i) => slot(i + start)).join("");
+  const selectedItem = slots[inspected];
+  const html =
+    '<div class="row inventoryTitle"><h3>Live-Inventar</h3><button role=switch aria-label="Schleichen" aria-checked="' +
+    sneak +
+    '" onclick="toggleSneak()">Schleichen <span></span></button></div>' +
+    "<div class=bag><div><small>Inventar · " +
+    slots.slice(9, 45).filter(Boolean).length +
+    " / 36</small><div class=slots>" +
+    row(9, 27) +
+    "</div><small>Schnellleiste</small><div class=slots>" +
+    row(36, 9) +
+    "</div></div>" +
+    '<div><small>Rüstung · Nebenhand</small><div class="slots armor">' +
+    row(5, 4) +
+    slot(45) +
+    "</div><p aria-live=polite>" +
+    (selectedItem
+      ? esc(selectedItem.name) + " × " + selectedItem.count
+      : "Für Details ein Item auswählen.") +
+    "</p></div></div>";
+  if (root.dataset.snapshot === html) return;
+  root.dataset.snapshot = html;
+  root.innerHTML = html;
+  lucide.createIcons({ root });
+}
+function inspectSlot(i) {
+  inspected = i;
+  drawPlayer(accounts.find((a) => a.id === selected));
+}
+function toggleSneak() {
+  api({ op: "sneak", id: selected, enabled: !player.sneak });
+}
 function render() {
   nav.innerHTML =
     "<div class=brand>" +
@@ -310,8 +405,12 @@ function render() {
   if (page === 3)
     main.innerHTML = `<div class=row><button class=plain onclick="go(0)">← Alle Konten</button><button class=remove onclick="removeAccount(selected)">${icon("trash-2")} Entfernen</button></div><div class=row><h1>${esc(a.name)}</h1>${status(a)}</div>
  <div class=panel><h2>Server</h2><form class=line onsubmit="event.preventDefault();api({id:selected,op:'${a.online ? "leave" : "join"}',server:this.host.value})"><input name=host required placeholder="Serveradresse oder Host:Port" value="${esc(a.server)}" ${a.online || a.busy ? "readonly" : ""}><button class=primary ${a.busy ? "disabled" : ""}>${a.busy ? "Verbinde …" : a.online ? "Trennen" : "Beitreten"}</button></form>
- <h3>Terminal</h3><pre role="log">${esc(a.logs.join("\n") || "Keine Einträge")}</pre><form class=line onsubmit="event.preventDefault();api({op:'send',id:selected,cmd:this.cmd.value})"><input id=command name=cmd maxlength=241 autocomplete=off required placeholder="${a.online ? "/help" : "Zuerst Server beitreten"}" ${a.online ? "" : "disabled"}><button ${a.online ? "" : "disabled"}>Senden</button></form></div>
+ <div id=player></div><h3>Terminal</h3><pre role="log">${esc(a.logs.join("\n") || "Keine Einträge")}</pre><form class=line onsubmit="event.preventDefault();api({op:'send',id:selected,cmd:this.cmd.value})"><input id=command name=cmd maxlength=241 autocomplete=off required placeholder="${a.online ? "/help" : "Zuerst Server beitreten"}" ${a.online ? "" : "disabled"}><button ${a.online ? "" : "disabled"}>Senden</button></form></div>
  <div class=panel><h2>Routinen</h2><p>Täglich · Europe/Berlin · Verbindet sich bei Bedarf mit dem zuletzt gewählten Server.</p>${routines(a)}<form class=line onsubmit="event.preventDefault();api({op:'task',id:selected,time:this.t.value,cmd:this.cmd.value})"><input required type=time name=t value="18:00"><input required name=cmd placeholder="/daily"><button class=primary>Routine hinzufügen</button></form></div>`;
+  if (page === 3) {
+    drawPlayer(a);
+    if (a.online && player?.id !== a.id) void api();
+  }
   for (const x of accounts)
     if (x.code)
       main.insertAdjacentHTML(

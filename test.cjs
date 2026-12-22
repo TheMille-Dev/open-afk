@@ -86,6 +86,17 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await p.fill("[name=host]", "localhost");
       await click("Beitreten");
       await p.waitForSelector('pre:text("Demo verbunden")');
+      assert.equal(await p.locator(".slot").count(), 41);
+      await p.locator('.slot[title="Diamond × 4"]').click();
+      await p.waitForSelector('.bag p:text("Diamond × 4")');
+      const toggle = p.getByRole("switch", { name: "Schleichen" });
+      await toggle.click();
+      await p.waitForSelector("[role=switch][aria-checked=true]");
+      await fits();
+      await toggle.click();
+      await p.waitForSelector("[role=switch][aria-checked=false]");
+      await toggle.click();
+      await p.waitForSelector("[role=switch][aria-checked=true]");
       await p.fill('[placeholder="/help"]', "/help");
       await click("Senden");
       await p.waitForSelector('pre:text("Simuliert")');
@@ -99,6 +110,10 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await p.waitForSelector('[aria-label="Löschen"]', { state: "detached" });
       await click("Trennen");
       await p.waitForSelector('pre:text("Getrennt")');
+      assert.equal(await p.locator(".slot").count(), 0);
+      await click("Beitreten");
+      await p.waitForSelector("[role=switch][aria-checked=false]");
+      await click("Trennen");
       await click("Routinen");
       await p.waitForSelector('h1:text-is("Routinen")');
       await fits();
@@ -199,8 +214,15 @@ test("Live: cancel login and remove only one profile's token cache", async () =>
         "-e",
         `
  const assert=require('node:assert/strict')
- const {action,getAccounts,getPending}=require('./server.js')
+ const {action,getAccounts,getPending,playerState}=require('./server.js')
  ;(async()=>{
+ const slots=[]
+ slots[36]={displayName:"Bread",count:12,nbt:{private:"hidden"}}
+ const bot={inventory:{slots},quickBarSlot:0,getControlState:key=>key==="sneak"}
+ assert.deepEqual(playerState(bot).slots[36],{name:"Bread",count:12})
+ slots[36]=null
+ assert.equal(playerState(bot).slots[36],null)
+ await assert.rejects(action({op:"sneak",id:1,enabled:true}))
  await action({op:'add'})
  assert.equal(getAccounts().length,2)
  await action({op:'cancel',id:getPending().id})
@@ -218,4 +240,3 @@ test("Live: cancel login and remove only one profile's token cache", async () =>
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
-

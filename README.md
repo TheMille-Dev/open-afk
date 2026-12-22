@@ -46,6 +46,12 @@ In PowerShell or Command Prompt, open a fresh shell to return to the default dem
 
 Use only authorized accounts on servers that permit bots and multiple accounts. Open AFK does not bypass idle kicks or automatically reconnect after a disconnect.
 
+### Sneak and inventory
+
+Open a connected profile. **Schleichen** holds or releases the sneak control for that bot. Disconnecting resets it. The switch reflects the client input. Server rules can affect how the character moves.
+
+**Live-Inventar** refreshes every two seconds. Inspect the 27 storage slots, nine hotbar slots, armor and offhand. The highlighted slot is selected. Select an occupied slot for its item name and quantity. This read-only view uses symbolic icons and does not store inventory snapshots on disk. Demo mode uses sample items.
+
 ### Daily routines
 
 Connect once to select a server. Under **Routinen**, enter a time and command, then select **Routine hinzufügen**. Click **Aktiv** to pause or **Pausiert** to resume.
@@ -85,4 +91,4 @@ Run `npm ci` and `npm test` with Chrome or Chromium installed. Set `CHROMIUM` to
 
 ## Licensing
 
-The project is currently marked UNLICENSED. Bundled assets retain their respective licenses for [Inter](INTER-LICENSE) and [Lucide](LUCIDE-LICENSE). This is an independent project unaffiliated with Microsoft or Mojang.
+Open AFK is released under the [MIT License](LICENSE). You can self-host, modify and redistribute it. Keep the copyright and license notice with copies or substantial portions. Bundled assets retain their respective licenses for [Inter](INTER-LICENSE) and [Lucide](LUCIDE-LICENSE). This is an independent project unaffiliated with Microsoft or Mojang.

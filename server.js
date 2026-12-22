@@ -261,7 +261,48 @@ function join(a, cmd) {
   );
   b.on("end", () => finish("Verbindung beendet"));
 }
-async function action({ op, id, server, cmd, time, index, name }) {
+
+const demoSneak = new WeakSet();
+const sampleSlots = [];
+for (const [i, name, count] of [
+  [5, "Iron Helmet", 1],
+  [9, "Cobblestone", 64],
+  [10, "Oak Log", 27],
+  [11, "Diamond", 4],
+  [17, "Bread", 12],
+  [36, "Iron Pickaxe", 1],
+  [37, "Diamond Sword", 1],
+  [38, "Torch", 48],
+  [44, "Water Bucket", 1],
+  [45, "Shield", 1],
+])
+  sampleSlots[i] = { displayName: name, count };
+function playerState(bot) {
+  const slots = bot.inventory.slots;
+  return {
+    sneak: bot.getControlState("sneak"),
+    held: bot.quickBarSlot,
+    slots: Array.from({ length: 46 }, (_, i) => {
+      const item = i >= 5 && slots[i];
+      return item
+        ? { name: item.displayName || item.name, count: item.count }
+        : null;
+    }),
+  };
+}
+function dashboardState(id) {
+  const a = accounts.find((a) => String(a.id) === id);
+  if (!a?.online) return null;
+  const bot = live
+    ? bots.get(a)
+    : {
+        inventory: { slots: sampleSlots },
+        quickBarSlot: 0,
+        getControlState: () => demoSneak.has(a),
+      };
+  return bot ? { id: a.id, ...playerState(bot) } : null;
+}
+async function action({ op, id, enabled, server, cmd, time, index, name }) {
   if (op === "add") {
     if (live) return startLogin();
     loginError = "";
@@ -315,7 +356,16 @@ async function action({ op, id, server, cmd, time, index, name }) {
     a.server = server;
     join(a);
   }
+  if (op === "sneak") {
+    if (!a.online || typeof enabled !== "boolean")
+      throw Error("Zum Schleichen zuerst verbinden");
+    if (live) bots.get(a).setControlState("sneak", enabled);
+    else if (enabled) demoSneak.add(a);
+    else demoSneak.delete(a);
+    return;
+  }
   if (op === "leave") {
+    demoSneak.delete(a);
     const bot = bots.get(a);
     bots.delete(a);
     bot?.quit();
@@ -385,6 +435,7 @@ if (require.main === module) {
           }
           res.end(
             JSON.stringify({
+              player: dashboardState(req.headers["x-player"]),
               accounts,
               live,
               loginError,
@@ -429,6 +480,8 @@ if (require.main === module) {
   module.exports = {
     tick,
     action,
+    playerState,
+    dashboardState,
     getAccounts: () => accounts,
     getPending: () => pending,
   };
