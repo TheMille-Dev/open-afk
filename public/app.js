@@ -1,0 +1,328 @@
+const main = document.querySelector("main"),
+  nav = document.querySelector("nav"),
+  modal = document.querySelector("dialog");
+let pending,
+  sequence = 0,
+  loginError,
+  accounts = [],
+  live,
+  page = 0,
+  filter = 0,
+  q = "",
+  selected,
+  last;
+const icon = (n) => '<i data-lucide="' + n + '"></i>',
+  esc = (s) =>
+    String(s)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll('"', "&quot;");
+function art(canvas, i) {
+  i %= 6;
+  const c = canvas.getContext("2d");
+  let seed = i + 54,
+    r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [hair, face, eye, trim] = [
+    "512f22 f5b982 60b4ef 9d5330",
+    "231837 473065 d87aff 8151db",
+    "dcefff ffd1ac 287ad4 76c7ee",
+    "351716 e79861 ff4c12 b42c17",
+    "265837 86ca59 162b21 469542",
+    "26243c f0b38f 9974ff 494665",
+  ][i]
+    .split(" ")
+    .map((s) => "#" + s);
+  c.translate(182, 72);
+  c.scale(8, 8);
+  for (let side = 0; side < 3; side++) {
+    c.save();
+    c.transform(
+      ...[
+        [1, -0.18, 0, 1, -2, -3],
+        [0.58, 0.33, 0, 1, -6.64, -5.64],
+        [1, -0.18, 0.58, 0.33, -6.64, -5.64],
+      ][side],
+    );
+    for (let x = 0; x < 8; x++)
+      for (let y = 0; y < 8; y++) {
+        let col = r() < 0.32 ? trim : hair;
+        if (
+          !side &&
+          y >= 2 &&
+          !(y === 2 && [0, 3, 7].includes(x)) &&
+          !(y === 3 && x === 7)
+        ) {
+          col = face;
+          if (y === 4 && [1, 2, 5, 6].includes(x))
+            col = x === 1 || x === 6 ? "white" : eye;
+          if (y === 6 && (x === 3 || x === 4)) col = "#542e30";
+          if (i === 4)
+            col =
+              ((y === 3 || y === 4) && [1, 2, 5, 6].includes(x)) ||
+              (y >= 5 && Math.abs(x - 3.5) < (y === 5 ? 1 : 2))
+                ? eye
+                : r() < 0.5
+                  ? face
+                  : trim;
+          if (i === 1 && y > 4) col = hair;
+        }
+        c.fillStyle = col;
+        c.fillRect(x, y, 1.04, 1.04);
+        c.fillStyle =
+          "rgba(0,0,0," + ((side === 1 ? 0.33 : 0) + r() * 0.12) + ")";
+        c.fillRect(x, y, 1.04, 1.04);
+      }
+    c.restore();
+  }
+}
+function go(p, id) {
+  page = p;
+  selected = id;
+  filter = 0;
+  q = "";
+  render();
+}
+async function api(data) {
+  const request = ++sequence;
+  const res = await fetch(
+      "/api",
+      data
+        ? {
+            method: "POST",
+            headers: { "x-block": "1" },
+            body: JSON.stringify(data),
+          }
+        : {},
+    ),
+    s = await res.json();
+  if (request !== sequence && !data) return;
+  if (s.error) {
+    if (modal.open) {
+      modal.querySelector("[role=alert]")?.remove();
+      modal.insertAdjacentHTML(
+        "beforeend",
+        "<p role=alert>" + esc(s.error) + "</p>",
+      );
+      return;
+    }
+    toast.textContent = s.error;
+    toast.hidden = false;
+    setTimeout(() => (toast.hidden = true), 3500);
+    return;
+  }
+  const json = JSON.stringify(s);
+  if (!data && json === last) return;
+  last = json;
+  const previous = accounts.find((a) => a.id === selected);
+  loginError = s.loginError;
+  accounts = s.accounts;
+  live = s.live;
+  const before = pending;
+  pending = s.pending;
+  if (pending) wizard();
+  else if (before && data?.op !== "cancel") {
+    const added = accounts.find((a) => a.id === before.id);
+    if (added) {
+      filter = 0;
+      q = "";
+      page = 0;
+      popup(
+        "3 / 3 · Fertig",
+        "Konto verbunden",
+        "<p>" +
+          esc(added.name) +
+          ' ist jetzt in deiner Kontenübersicht.</p><button class=primary onclick="modal.close();go(3,' +
+          added.id +
+          ')">Dashboard öffnen</button>',
+      );
+    } else
+      popup(
+        "Microsoft",
+        "Anmeldung beendet",
+        "<p>" +
+          esc(loginError || "Die Anmeldung wurde abgebrochen.") +
+          '</p><button onclick="add()">Erneut versuchen</button>',
+      );
+  } else if (data) modal.close();
+  if (!data && page === 3 && document.activeElement.tagName === "INPUT") {
+    const a = accounts.find((a) => a.id === selected);
+    if (
+      a &&
+      a.busy === previous?.busy &&
+      a.online === previous?.online &&
+      a.code === previous?.code &&
+      !loginError
+    ) {
+      document.querySelector("pre").textContent =
+        a.logs.join("\n") || "Keine Einträge";
+      last = null;
+    } else render();
+    return;
+  }
+  render();
+  if (data?.op === "send") document.querySelector("#command")?.focus();
+}
+const status = (a) =>
+  '<span class="status ' +
+  (a.online ? "green" : "") +
+  '">' +
+  (a.pending
+    ? "Anmeldung"
+    : a.busy
+      ? "Verbinde …"
+      : a.online
+        ? "Online"
+        : "Offline") +
+  "</span>";
+function cards() {
+  const list = accounts.filter(
+    (a) =>
+      (!filter || !!a.online === (filter === 1)) &&
+      a.name.toLowerCase().includes(q.toLowerCase()),
+  );
+  document.querySelector(".grid").innerHTML =
+    list
+      .map(
+        (a) =>
+          `<article onclick="go(3,${a.id})"><section><div class="identity"><div class="portrait tone${accounts.indexOf(a) % 6}"><canvas width="360" height="132" data-index="${accounts.indexOf(a)}"></canvas></div><div><h2>${esc(a.name)}</h2>${status(a)}</div><button class="remove" aria-label="Konto entfernen" onclick="event.stopPropagation();removeAccount(${a.id})">${icon("trash-2")}</button></div><p>${icon("server")}${esc(a.server || "Kein Server gewählt")}</p><p>${icon("clock-3")}${a.tasks.length} Routine${a.tasks.length === 1 ? "" : "n"}</p><button>Dashboard ${icon("arrow-right")}</button></section></article>`,
+      )
+      .join("") || "<p>Keine Konten gefunden.</p>";
+  document.querySelectorAll("canvas").forEach((el) => {
+    const i = +el.dataset.index,
+      a = accounts[i];
+    if (!live) return art(el, i);
+    el.width = el.height = 40;
+    const ctx = el.getContext("2d");
+    ctx.fillStyle = "#cbdcff";
+    ctx.font = "bold 20px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(a.name[0], 20, 27);
+    const img = new Image();
+    img.onload = () => {
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, 40, 40);
+      ctx.drawImage(img, 8, 8, 8, 8, 0, 0, 40, 40);
+      ctx.drawImage(img, 40, 8, 8, 8, 0, 0, 40, 40);
+    };
+    img.src = "/skin/" + a.id;
+  });
+  lucide.createIcons();
+}
+function routines(a) {
+  return a.tasks
+    .map(
+      (t, index) =>
+        `<div class=line><b>${esc(a.name)}</b> · Täglich ${t.time} · ${esc(t.cmd)} <button class=right onclick="api({op:'toggle',id:${a.id},index:${index}})">${t.active ? "Aktiv" : "Pausiert"}</button><button aria-label="Löschen" onclick="api({op:'delete',id:${a.id},index:${index}})">${icon("trash-2")}</button></div>`,
+    )
+    .join("");
+}
+function popup(label, title, body) {
+  modal.innerHTML =
+    "<div class=row><small>" +
+    esc(label) +
+    '</small><button aria-label="Schließen" onclick="dismiss()">×</button></div><h2>' +
+    esc(title) +
+    "</h2>" +
+    body;
+  if (!modal.open) modal.showModal();
+}
+function dismiss() {
+  if (pending) api({ op: "cancel", id: pending.id });
+  else modal.close();
+}
+modal.oncancel = (e) => {
+  e.preventDefault();
+  dismiss();
+};
+function wizard() {
+  popup(
+    "2 / 3 · Microsoft",
+    "Gerät verbinden",
+    pending.code
+      ? '<p>Kopiere diesen einmaligen Code. Gib ihn nur auf der Microsoft-Seite ein und teile ihn mit niemandem.</p><button class=code onclick="copyCode(this)">' +
+          esc(pending.code) +
+          ' <small>Kopieren</small></button><a class=launch href="https://www.microsoft.com/link" target="_blank" rel="noopener noreferrer">Microsoft öffnen ↗</a><p>Wähle dort dein Konto und bestätige den Zugriff. Dieses Fenster geht automatisch weiter.</p><button onclick="dismiss()">Abbrechen</button>'
+      : '<p>Gerätecode wird angefordert …</p><button onclick="dismiss()">Abbrechen</button>',
+  );
+}
+async function copyCode(btn) {
+  try {
+    await navigator.clipboard.writeText(pending.code);
+    btn.querySelector("small").textContent = "Kopiert";
+  } catch {
+    btn.querySelector("small").textContent = "Manuell kopieren";
+  }
+}
+function removeAccount(id) {
+  const a = accounts.find((x) => x.id === id);
+  popup(
+    "Konto entfernen",
+    a.name + " entfernen?",
+    "<p>Die Verbindung zum Server endet. Open AFK löscht die lokalen Anmeldedaten, Routinen und das Protokoll dieses Kontos.</p>" +
+      (live
+        ? '<p>Dein Microsoft-Konto bleibt bestehen. Einen erteilten Zugriff kannst du zusätzlich <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">bei Microsoft prüfen</a>.</p>'
+        : "") +
+      '<div class=line><button onclick="dismiss()">Abbrechen</button><button class=danger onclick="api({op: &quot;remove&quot;,id:' +
+      id +
+      '})">Konto löschen</button></div>',
+  );
+}
+function add() {
+  if (live)
+    return popup(
+      "1 / 3 · Minecraft Java",
+      "Konto hinzufügen",
+      '<p>Halte dein Microsoft-Konto mit Minecraft Java bereit. Im nächsten Schritt erhältst du einen Gerätecode.</p><p>Du meldest dich direkt bei Microsoft an. Open AFK speichert die Sitzung auf diesem PC.</p><button class=primary onclick="this.disabled=true;api({op:&quot;add&quot;})">Gerätecode anfordern</button>',
+    );
+
+  modal.innerHTML = `<div class=row><h2>Konto hinzufügen</h2><button onclick="modal.close()">×</button></div><p style="margin:18px 0">${live ? "Anmeldung über Microsoft für Minecraft Java. Folge dem angezeigten Gerätecode." : "Im Demo-Modus werden alle Verbindungen und Befehle simuliert."}</p><form class=line onsubmit="event.preventDefault();api({op:'add',name:this.nick?.value})">${live ? "" : "<input name=nick required maxlength=16 placeholder=Spielername>"}<button class=primary>${live ? "Mit Microsoft anmelden" : "Demo-Konto erstellen"}</button></form>`;
+  modal.showModal();
+}
+function render() {
+  nav.innerHTML =
+    "<div class=brand>" +
+    icon("layers-3") +
+    "Open AFK</div>" +
+    ["Konten", "Routinen", "Regeln"]
+      .map(
+        (n, i) =>
+          `<button class="${page === i || (page === 3 && !i) ? "on" : ""}" onclick="go(${i})">${icon(["layout-grid", "clock-3", "book-open"][i])}${n}</button>`,
+      )
+      .join("") +
+    '<span class="right status">' +
+    (live ? "Live" : "Demo-Modus") +
+    "</span>";
+  let a = accounts.find((a) => a.id === selected);
+  if (page === 3 && !a) page = 0;
+  const online = accounts.filter((a) => a.online).length;
+  if (!page) {
+    main.innerHTML = `<div class=row><div><h1>Meine Konten</h1><p>${accounts.length} Minecraft-Konten · ${online} online · ${accounts.flatMap((a) => a.tasks).filter((t) => t.active).length} aktive Routinen</p></div><button class=primary onclick="add()">${icon("plus")} Konto hinzufügen</button></div><div class=tools>${["Alle", "Online", "Offline"].map((n, i) => `<button class="${filter === i ? "on" : ""}" onclick="filter=${i};render()">${n} <small>${[accounts.length, online, accounts.length - online][i]}</small></button>`).join("")}<label class=right>${icon("search")}<input type="search" aria-label="Konten suchen" placeholder="Konten suchen …" value="${esc(q)}" oninput="q=this.value;cards()"></label></div><div class=grid></div>`;
+    cards();
+  }
+  if (page === 1)
+    main.innerHTML =
+      "<h1>Routinen</h1><p>Europe/Berlin · Neue Routinen im jeweiligen Dashboard anlegen.</p><div class=panel>" +
+      (accounts.map(routines).join("") || "Keine Routinen") +
+      "</div>";
+  if (page === 2)
+    main.innerHTML =
+      "<h1>Regeln</h1><div class=panel><h2>Hinweise für den Bot-Betrieb</h2><p>1. Nutze nur eigene oder ausdrücklich freigegebene Konten.</p><p>2. Prüfe vor dem Beitritt die Regeln des Servers. Bots und mehrere Konten müssen dort erlaubt sein.</p><p>3. Vermeide Spam und beachte Wartezeiten für Befehle.</p><p>4. Gib Gerätecodes niemals weiter. Melde dich ausschließlich bei Microsoft an.</p></div>";
+  if (page === 3)
+    main.innerHTML = `<div class=row><button class=plain onclick="go(0)">← Alle Konten</button><button class=remove onclick="removeAccount(selected)">${icon("trash-2")} Entfernen</button></div><div class=row><h1>${esc(a.name)}</h1>${status(a)}</div>
+ <div class=panel><h2>Server</h2><form class=line onsubmit="event.preventDefault();api({id:selected,op:'${a.online ? "leave" : "join"}',server:this.host.value})"><input name=host required placeholder="Serveradresse oder Host:Port" value="${esc(a.server)}" ${a.online || a.busy ? "readonly" : ""}><button class=primary ${a.busy ? "disabled" : ""}>${a.busy ? "Verbinde …" : a.online ? "Trennen" : "Beitreten"}</button></form>
+ <h3>Terminal</h3><pre role="log">${esc(a.logs.join("\n") || "Keine Einträge")}</pre><form class=line onsubmit="event.preventDefault();api({op:'send',id:selected,cmd:this.cmd.value})"><input id=command name=cmd maxlength=241 autocomplete=off required placeholder="${a.online ? "/help" : "Zuerst Server beitreten"}" ${a.online ? "" : "disabled"}><button ${a.online ? "" : "disabled"}>Senden</button></form></div>
+ <div class=panel><h2>Routinen</h2><p>Täglich · Europe/Berlin · Verbindet sich bei Bedarf mit dem zuletzt gewählten Server.</p>${routines(a)}<form class=line onsubmit="event.preventDefault();api({op:'task',id:selected,time:this.t.value,cmd:this.cmd.value})"><input required type=time name=t value="18:00"><input required name=cmd placeholder="/daily"><button class=primary>Routine hinzufügen</button></form></div>`;
+  for (const x of accounts)
+    if (x.code)
+      main.insertAdjacentHTML(
+        "afterbegin",
+        "<div class=panel><h2>" +
+          esc(x.name) +
+          '</h2><p>Bestätige diesen Gerätecode nur für deine eigene Anmeldung. Gib ihn niemals weiter.</p><a href="https://www.microsoft.com/link" target=_blank rel=noopener>Bei Microsoft anmelden</a> · <strong>' +
+          esc(x.code) +
+          "</strong></div>",
+      );
+  lucide.createIcons();
+}
+api();
+setInterval(() => api(), 2000);
