@@ -189,15 +189,41 @@ function save() {
     ),
   );
 }
-function log(a, msg) {
-  a.logs.unshift(new Date().toLocaleTimeString("de-DE") + "  " + msg);
+function log(a, msg, source = "app") {
+  a.logs.unshift({
+    time: new Date().toLocaleTimeString("de-DE"),
+    source,
+    message: msg,
+  });
   a.logs.length = Math.min(40, a.logs.length);
   save();
 }
 function send(a, cmd) {
   if (!a.online) throw Error("Zuerst Server beitreten");
   if (live) bots.get(a).chat(cmd);
-  log(a, (live ? "Gesendet " : "Simuliert ") + cmd);
+  log(a, (live ? "Gesendet " : "Simuliert ") + cmd, "command");
+}
+function kickText(reason, depth = 0) {
+  if (depth > 8 || reason == null) return "";
+  if (typeof reason === "string") {
+    if (!depth && /^[{[]/.test(reason)) {
+      try {
+        return kickText(JSON.parse(reason), 1);
+      } catch {}
+    }
+    return reason;
+  }
+  if (Array.isArray(reason))
+    return reason.map((part) => kickText(part, depth + 1)).join("");
+  if (typeof reason !== "object") return String(reason);
+  if (
+    reason.type === "compound" ||
+    reason.type === "string" ||
+    reason.type === "list"
+  )
+    return kickText(reason.value, depth + 1);
+  const text = reason.text ?? reason.translate ?? reason.value;
+  return kickText(text, depth + 1) + kickText(reason.extra, depth + 1);
 }
 function join(a, cmd) {
   if (a.online) return cmd && send(a, cmd);
@@ -227,12 +253,12 @@ function join(a, cmd) {
     throw Error("Verbindung konnte nicht gestartet werden");
   }
   bots.set(a, b);
-  function finish(reason) {
+  function finish(reason, source = "app") {
     if (bots.get(a) !== b) return;
     bots.delete(a);
     a.online = a.busy = false;
     delete a.code;
-    log(a, reason);
+    log(a, reason, source);
   }
   log(a, "Verbinde mit " + a.server);
   b.once("spawn", () => {
@@ -243,7 +269,10 @@ function join(a, cmd) {
     log(a, "Verbunden");
     if (cmd) send(a, cmd);
   });
-  b.on("messagestr", (s) => bots.get(a) === b && log(a, s.slice(0, 300)));
+  b.on(
+    "messagestr",
+    (s) => bots.get(a) === b && log(a, s.slice(0, 300), "minecraft"),
+  );
   b.on("error", (e) => {
     if (bots.get(a) !== b) return;
     finish(
@@ -257,11 +286,16 @@ function join(a, cmd) {
     b.quit();
   });
   b.on("kicked", (reason) =>
-    finish("Vom Server getrennt · " + String(reason).slice(0, 300)),
+    finish(
+      "Vom Server getrennt · " +
+        (kickText(reason) || "Verbindung beendet").slice(0, 300),
+      "minecraft",
+    ),
   );
   b.on("end", () => finish("Verbindung beendet"));
 }
 
+const { describe, texture } = require("./items");
 const demoSneak = new WeakSet();
 const sampleSlots = [];
 for (const [i, name, count] of [
@@ -277,6 +311,10 @@ for (const [i, name, count] of [
   [45, "Shield", 1],
 ])
   sampleSlots[i] = { displayName: name, count };
+sampleSlots[37].enchants = [
+  { name: "sharpness", lvl: 5 },
+  { name: "unbreaking", lvl: 3 },
+];
 function playerState(bot) {
   const slots = bot.inventory.slots;
   return {
@@ -284,9 +322,7 @@ function playerState(bot) {
     held: bot.quickBarSlot,
     slots: Array.from({ length: 46 }, (_, i) => {
       const item = i >= 5 && slots[i];
-      return item
-        ? { name: item.displayName || item.name, count: item.count }
-        : null;
+      return item ? describe(item, bot.registry) : null;
     }),
   };
 }
@@ -419,6 +455,19 @@ if (require.main === module) {
           accounts.find((a) => String(a.id) === url.slice(6)),
           res,
         );
+      if (url.startsWith("/item/")) {
+        try {
+          const png = await texture(url.slice(6).replace(/\?v=2$/, ""));
+          if (png)
+            return res
+              .writeHead(200, {
+                "Content-Type": "image/png",
+                "Cache-Control": "private, max-age=3600",
+              })
+              .end(png);
+        } catch {}
+        return res.writeHead(404).end();
+      }
       if (url === "/api") {
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");

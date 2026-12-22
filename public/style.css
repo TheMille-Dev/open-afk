@@ -795,3 +795,140 @@ article section > button {
     border-radius: 4px;
   }
 }
+
+.sprite {
+  position: absolute;
+  inset: 11%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.sprite img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  object-fit: contain;
+  object-position: top;
+  image-rendering: pixelated;
+}
+.sprite span {
+  display: none;
+}
+.sprite.missing span {
+  display: block;
+  color: #a8c6ff;
+  font-size: 12px;
+}
+.sprite.enchanted:not(.missing)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mask: var(--sprite) center top / cover no-repeat;
+  image-rendering: pixelated;
+  background: linear-gradient(
+    120deg,
+    #8555f440 20%,
+    #9453ffad 38%,
+    #f1bcffef 46%,
+    #7547ff99 55%,
+    #5426ad35 68%
+  );
+  background-size: 300% 100%;
+  mix-blend-mode: screen;
+  animation: glint 2.4s linear infinite;
+}
+@keyframes glint {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sprite.enchanted::after {
+    animation: none !important;
+    background-position: center !important;
+  }
+}
+#itemInfo {
+  position: fixed;
+  z-index: 12;
+  pointer-events: none;
+  background: #100e20fa;
+  border: 1px solid #7361b9;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px #0007;
+  padding: 10px 14px;
+  max-width: calc(100vw - 16px);
+  font-size: 13px;
+  line-height: 1.55;
+  color: #c0aaff;
+  overflow-wrap: anywhere;
+  max-height: 45vh;
+  overflow: auto;
+}
+#itemInfo strong {
+  color: #fff;
+}
+#itemInfo small {
+  display: block;
+  color: #9eb2cb;
+  margin-top: 3px;
+}
+.slot b {
+  pointer-events: none;
+}
+
+pre[role="log"] {
+  padding: 14px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.entry {
+  display: grid;
+  grid-template-columns: 8ch 84px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 3px 0;
+}
+.entry time {
+  color: #8b9ab2;
+}
+.entry.app {
+  color: #91bcff;
+}
+.entry.minecraft {
+  color: #89e1ba;
+}
+.entry.command {
+  color: #ffcb83;
+}
+.entry.legacy {
+  color: #a1acc0;
+}
+.origin {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  text-align: center;
+  border-radius: 5px;
+  font:
+    600 11px/21px Inter,
+    sans-serif;
+}
+.message {
+  unicode-bidi: plaintext;
+}
+@media (max-width: 600px) {
+  pre[role="log"] {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .entry {
+    grid-template-columns: 8ch 78px;
+    gap: 3px 10px;
+    padding: 6px 0;
+  }
+  .message {
+    grid-column: 1/-1;
+  }
+}

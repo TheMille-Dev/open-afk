@@ -46,11 +46,17 @@ In PowerShell or Command Prompt, open a fresh shell to return to the default dem
 
 Use only authorized accounts on servers that permit bots and multiple accounts. Open AFK does not bypass idle kicks or automatically reconnect after a disconnect.
 
+### Reading the terminal
+
+Each line has a timestamp and a source label. **Open AFK** (blue) shows local status messages. **Minecraft** (green) shows incoming chat and server messages. **Befehl** (orange) records outgoing commands, including routines. **Archiv** (gray) marks older entries without source information.
+
 ### Sneak and inventory
 
-Open a connected profile. **Schleichen** holds or releases the sneak control for that bot. Disconnecting resets it. The switch reflects the client input. Server rules can affect how the character moves.
+Open a connected profile. **Sneak** holds or releases the sneak control for that bot. Disconnecting resets it. The switch reflects the client input. Server rules can affect how the character moves.
 
-**Live-Inventar** refreshes every two seconds. Inspect the 27 storage slots, nine hotbar slots, armor and offhand. The highlighted slot is selected. Select an occupied slot for its item name and quantity. This read-only view uses symbolic icons and does not store inventory snapshots on disk. Demo mode uses sample items.
+**Live-Inventar** refreshes every two seconds. Inspect the 27 storage slots, nine hotbar slots, armor and offhand. The highlighted slot is selected. Hover, focus or tap an item to see its quantity, enchantments and durability when available. Enchanted items shimmer unless reduced motion is enabled. Inventory snapshots stay in memory.
+
+The server fetches 64px PNG icons on demand from [Rendermite](https://rendermite.dev/) (Minecraft 26.3) and caches them under `.private/icons/`. No Minecraft installation is needed. The CDN receives the server IP and requested item IDs. Keep this folder across deployments to reuse icons offline. If an icon is unavailable, the slot shows initials. Artwork is not covered by the project's MIT license.
 
 ### Daily routines
 
@@ -85,6 +91,7 @@ Run `npm ci` and `npm test` with Chrome or Chromium installed. Set `CHROMIUM` to
 | File | Responsibility |
 | --- | --- |
 | [server.js](server.js) | Local HTTP API, Mineflayer connections, skin requests, scheduling and storage |
+| [items.js](items.js) | Inventory details, enchantments and server-side icon cache |
 | [login.js](login.js) | Cancellable Microsoft sign-in worker using prismarine-auth |
 | [public/app.js](public/app.js) | Account cards, device-code dialog, terminal and routines |
 | [test.cjs](test.cjs) | Node and Playwright tests |

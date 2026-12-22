@@ -22,11 +22,15 @@ Demo stoppen, LIVE=1 npm start ausführen und http://localhost:3210 auf demselbe
 
 Konto hinzufügen, Gerätecode auf der Microsoft-Seite bestätigen, Minecraft-Java-Konto auswählen. Dashboard öffnen, erlaubten Server als Host oder Host:Port angeben und beitreten. Routinen nutzen den zuletzt gewählten Server und laufen täglich nach Berliner Zeit, solange der Node-Prozess läuft. Verpasste Zeiten werden nicht nachgeholt. Bei abgelaufener Sitzung kann eine neue Anmeldung nötig sein. Gleichzeitige Routinen pro Konto zeitlich versetzen, da während des Verbindungsaufbaus weitere Befehle übersprungen werden.
 
+## Terminal
+
+Jede Zeile zeigt die Uhrzeit und die Quelle. **Open AFK** (blau) steht für lokale Statusmeldungen, **Minecraft** (grün) für Chat und Servermeldungen und **Befehl** (orange) für gesendete Befehle einschließlich Routinen. Ältere Einträge ohne gespeicherte Quelle erscheinen als **Archiv** (grau).
+
 ## Schleichen und Live-Inventar
 
-Öffne das Dashboard eines verbundenen Kontos. **Schleichen** hält die Schleichtaste für diesen Bot gedrückt, bis du den Schalter ausschaltest oder die Verbindung trennst.
+Öffne das Dashboard eines verbundenen Kontos. **Sneak** hält die Schleichtaste für diesen Bot gedrückt, bis du den Schalter ausschaltest oder die Verbindung trennst.
 
-Das **Live-Inventar** zeigt alle zwei Sekunden Hauptinventar, Schnellleiste, Rüstung und Nebenhand. Die ausgewählte Position der Schnellleiste ist markiert. Tippe auf einen belegten Platz für Name und Anzahl. Die Symbole sind vereinfacht. Du kannst keine Gegenstände verschieben. Im Demo-Modus siehst du Beispieldaten.
+Das **Live-Inventar** zeigt alle zwei Sekunden Hauptinventar, Schnellleiste, Rüstung und Nebenhand. Die ausgewählte Position der Schnellleiste ist markiert. Tippe auf einen belegten Platz für Name und Anzahl. Verzauberungen und Haltbarkeit stehen direkt am Item. Der Server lädt Symbole bei Bedarf von [Rendermite](https://rendermite.dev/) und speichert sie unter `.private/icons/`. Dafür benötigt er beim ersten Abruf Internet. Minecraft muss nicht installiert sein. Ohne Bild erscheinen Anfangsbuchstaben. Du kannst keine Gegenstände verschieben. Im Demo-Modus siehst du Beispieldaten.
 
 ## Konto entfernen
 

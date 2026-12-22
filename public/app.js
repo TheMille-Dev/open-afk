@@ -2,7 +2,6 @@ const main = document.querySelector("main"),
   nav = document.querySelector("nav"),
   modal = document.querySelector("dialog");
 let player,
-  inspected,
   pending,
   sequence = 0,
   loginError,
@@ -80,7 +79,6 @@ function art(canvas, i) {
 function go(p, id) {
   page = p;
   selected = id;
-  inspected = undefined;
   filter = 0;
   q = "";
   render();
@@ -163,8 +161,8 @@ async function api(data) {
       !loginError &&
       JSON.stringify(a.tasks) === JSON.stringify(previous.tasks)
     ) {
-      document.querySelector("pre").textContent =
-        a.logs.join("\n") || "Keine Einträge";
+      if (JSON.stringify(a.logs) !== JSON.stringify(previous.logs))
+        document.querySelector("pre").innerHTML = terminal(a.logs);
       drawPlayer(a);
     } else render();
     return;
@@ -288,10 +286,41 @@ function add() {
   modal.innerHTML = `<div class=row><h2>Konto hinzufügen</h2><button onclick="modal.close()">×</button></div><p style="margin:18px 0">${live ? "Anmeldung über Microsoft für Minecraft Java. Folge dem angezeigten Gerätecode." : "Im Demo-Modus werden alle Verbindungen und Befehle simuliert."}</p><form class=line onsubmit="event.preventDefault();api({op:'add',name:this.nick?.value})">${live ? "" : "<input name=nick required maxlength=16 placeholder=Spielername>"}<button class=primary>${live ? "Mit Microsoft anmelden" : "Demo-Konto erstellen"}</button></form>`;
   modal.showModal();
 }
+function terminal(logs) {
+  const labels = {
+    app: "Open AFK",
+    minecraft: "Minecraft",
+    command: "Befehl",
+    legacy: "Archiv",
+  };
+  return (
+    logs
+      .map((entry) => {
+        const old = typeof entry === "string";
+        const source =
+          !old && Object.hasOwn(labels, entry.source) ? entry.source : "legacy";
+        const time = old ? entry.slice(0, 8) : entry.time;
+        const message = old ? entry.slice(10) : entry.message;
+        return (
+          '<span class="entry ' +
+          source +
+          '"><time>' +
+          esc(time) +
+          '</time><span class="origin">' +
+          labels[source] +
+          '</span><span class="message">' +
+          esc(message) +
+          "</span></span>"
+        );
+      })
+      .join("") || "Keine Einträge"
+  );
+}
 function drawPlayer(a) {
   const root = document.querySelector("#player");
   const state = player?.id === a.id ? player : null;
   if (!a.online || !state) {
+    hideItem();
     delete root.dataset.snapshot;
     root.innerHTML =
       "<p>" +
@@ -302,50 +331,49 @@ function drawPlayer(a) {
     return;
   }
   const { slots, sneak, held } = state;
-  const groups = [
-    [/pickaxe|axe|hoe|shovel/i, "pickaxe"],
-    [/sword/i, "sword"],
-    [/shield/i, "shield"],
-    [/helmet/i, "hard-hat"],
-    [/chestplate/i, "shirt"],
-    [/diamond|emerald/i, "gem"],
-    [/bucket/i, "paint-bucket"],
-    [/torch/i, "flame"],
-    [/bread|apple|carrot|potato/i, "utensils"],
-    [/wood|log|plank/i, "trees"],
-    [/stone|dirt|sand/i, "box"],
-  ];
   const slot = (i) => {
-    const item = slots[i],
-      active = held != null && i === 36 + held;
+    const item = slots[i];
+    const active = held != null && i === 36 + held;
     const label = item ? item.name + " × " + item.count : "Leer";
-    const glyph = item
-      ? groups.find(([re]) => re.test(item.name))?.[1] || "package"
+    const src =
+      "/item/" +
+      (item && /^[a-z0-9_]+$/.test(item.id) ? item.id : "unknown") +
+      "?v=2";
+    const sprite = item
+      ? '<span class="sprite ' +
+        (item.glint ? "enchanted" : "") +
+        '" style="--sprite:url(' +
+        src +
+        ')"><img alt="" src="' +
+        src +
+        '" onerror="this.parentNode.classList.add(&quot;missing&quot;);this.remove()"><span>' +
+        esc(item.name.slice(0, 2)) +
+        "</span></span>" +
+        (item.count > 1 ? "<b>" + item.count + "</b>" : "")
       : "";
     return (
       '<button class="slot ' +
-      (active ? "held " : "") +
-      (inspected === i ? "picked" : "") +
-      '" title="' +
-      esc(label) +
+      (active ? "held" : "") +
       '" aria-label="' +
       esc(label) +
       '" ' +
-      (item ? 'onclick="inspectSlot(' + i + ')"' : "disabled") +
-      ">" +
       (item
-        ? icon(glyph) + (item.count > 1 ? "<b>" + item.count + "</b>" : "")
-        : "") +
+        ? 'data-slot="' +
+          i +
+          '" onpointerenter="showItem(this)" onpointerleave="if(event.pointerType===&quot;mouse&quot;)hideItem()" onfocus="showItem(this)" onblur="hideItem()" onclick="showItem(this)"'
+        : "disabled") +
+      ">" +
+      sprite +
       "</button>"
     );
   };
   const row = (start, n) =>
     Array.from({ length: n }, (_, i) => slot(i + start)).join("");
-  const selectedItem = slots[inspected];
+
   const html =
-    '<div class="row inventoryTitle"><h3>Live-Inventar</h3><button role=switch aria-label="Schleichen" aria-checked="' +
+    '<div class="row inventoryTitle"><h3>Live-Inventar</h3><button role=switch aria-label="Sneak" title="Schleichen ein- oder ausschalten" aria-checked="' +
     sneak +
-    '" onclick="toggleSneak()">Schleichen <span></span></button></div>' +
+    '" onclick="toggleSneak()">Sneak <span></span></button></div>' +
     "<div class=bag><div><small>Inventar · " +
     slots.slice(9, 45).filter(Boolean).length +
     " / 36</small><div class=slots>" +
@@ -356,24 +384,70 @@ function drawPlayer(a) {
     '<div><small>Rüstung · Nebenhand</small><div class="slots armor">' +
     row(5, 4) +
     slot(45) +
-    "</div><p aria-live=polite>" +
-    (selectedItem
-      ? esc(selectedItem.name) + " × " + selectedItem.count
-      : "Für Details ein Item auswählen.") +
-    "</p></div></div>";
+    "</div></div></div>";
   if (root.dataset.snapshot === html) return;
+  hideItem();
   root.dataset.snapshot = html;
   root.innerHTML = html;
   lucide.createIcons({ root });
 }
-function inspectSlot(i) {
-  inspected = i;
-  drawPlayer(accounts.find((a) => a.id === selected));
+const tip = document.createElement("div");
+tip.id = "itemInfo";
+tip.hidden = true;
+tip.setAttribute("role", "tooltip");
+document.body.append(tip);
+function hideItem() {
+  tip.hidden = true;
+  document.querySelector(".slot.picked")?.classList.remove("picked");
 }
+function showItem(btn) {
+  const i = Number(btn.dataset.slot),
+    item = player?.slots[i];
+  hideItem();
+  if (!item) return;
+  btn.classList.add("picked");
+  const level = (n) =>
+    ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n] || n;
+  tip.innerHTML =
+    "<strong>" +
+    esc(item.name) +
+    " × " +
+    item.count +
+    "</strong>" +
+    (item.enchantments || [])
+      .map((e) => "<div>" + esc(e.name) + " " + esc(level(e.level)) + "</div>")
+      .join("") +
+    (item.durability
+      ? "<small>Haltbarkeit · " + item.durability.join(" / ") + "</small>"
+      : "");
+  tip.hidden = false;
+  const r = btn.getBoundingClientRect();
+  tip.style.left =
+    Math.max(
+      8,
+      Math.min(
+        innerWidth - tip.offsetWidth - 8,
+        r.left + r.width / 2 - tip.offsetWidth / 2,
+      ),
+    ) + "px";
+  tip.style.top =
+    (r.top > tip.offsetHeight + 12
+      ? r.top - tip.offsetHeight - 8
+      : r.bottom + 8) + "px";
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".slot")) hideItem();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideItem();
+});
+window.addEventListener("scroll", hideItem);
+window.addEventListener("resize", hideItem);
 function toggleSneak() {
   api({ op: "sneak", id: selected, enabled: !player.sneak });
 }
 function render() {
+  hideItem();
   nav.innerHTML =
     "<div class=brand>" +
     icon("layers-3") +
@@ -405,7 +479,7 @@ function render() {
   if (page === 3)
     main.innerHTML = `<div class=row><button class=plain onclick="go(0)">← Alle Konten</button><button class=remove onclick="removeAccount(selected)">${icon("trash-2")} Entfernen</button></div><div class=row><h1>${esc(a.name)}</h1>${status(a)}</div>
  <div class=panel><h2>Server</h2><form class=line onsubmit="event.preventDefault();api({id:selected,op:'${a.online ? "leave" : "join"}',server:this.host.value})"><input name=host required placeholder="Serveradresse oder Host:Port" value="${esc(a.server)}" ${a.online || a.busy ? "readonly" : ""}><button class=primary ${a.busy ? "disabled" : ""}>${a.busy ? "Verbinde …" : a.online ? "Trennen" : "Beitreten"}</button></form>
- <div id=player></div><h3>Terminal</h3><pre role="log">${esc(a.logs.join("\n") || "Keine Einträge")}</pre><form class=line onsubmit="event.preventDefault();api({op:'send',id:selected,cmd:this.cmd.value})"><input id=command name=cmd maxlength=241 autocomplete=off required placeholder="${a.online ? "/help" : "Zuerst Server beitreten"}" ${a.online ? "" : "disabled"}><button ${a.online ? "" : "disabled"}>Senden</button></form></div>
+ <div id=player></div><h3>Terminal</h3><pre role="log">${terminal(a.logs)}</pre><form class=line onsubmit="event.preventDefault();api({op:'send',id:selected,cmd:this.cmd.value})"><input id=command name=cmd maxlength=241 autocomplete=off required placeholder="${a.online ? "/help" : "Zuerst Server beitreten"}" ${a.online ? "" : "disabled"}><button ${a.online ? "" : "disabled"}>Senden</button></form></div>
  <div class=panel><h2>Routinen</h2><p>Täglich · Europe/Berlin · Verbindet sich bei Bedarf mit dem zuletzt gewählten Server.</p>${routines(a)}<form class=line onsubmit="event.preventDefault();api({op:'task',id:selected,time:this.t.value,cmd:this.cmd.value})"><input required type=time name=t value="18:00"><input required name=cmd placeholder="/daily"><button class=primary>Routine hinzufügen</button></form></div>`;
   if (page === 3) {
     drawPlayer(a);

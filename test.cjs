@@ -67,6 +67,15 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
         p.getByText(text, { exact: true }).first().click();
       const fits = async () =>
         assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+      await p.route("**/item/**", (route) =>
+        route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "base64",
+          ),
+        }),
+      );
       await p.goto(url);
       await p.waitForSelector("canvas");
       await fits();
@@ -85,11 +94,25 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await click(name);
       await p.fill("[name=host]", "localhost");
       await click("Beitreten");
-      await p.waitForSelector('pre:text("Demo verbunden")');
+      await p.waitForSelector('pre:has-text("Demo verbunden")');
       assert.equal(await p.locator(".slot").count(), 41);
-      await p.locator('.slot[title="Diamond × 4"]').click();
-      await p.waitForSelector('.bag p:text("Diamond × 4")');
-      const toggle = p.getByRole("switch", { name: "Schleichen" });
+      await p.waitForFunction(
+        () =>
+          document.querySelectorAll(".sprite img").length === 10 &&
+          [...document.querySelectorAll(".sprite img")].every(
+            (img) =>
+              img.naturalWidth > 0 &&
+              img.offsetWidth > 10 &&
+              img.offsetHeight > 10,
+          ),
+      );
+      await p.locator('.slot[aria-label="Diamond × 4"]').click();
+      await p.waitForSelector('#itemInfo:has-text("Diamond × 4")');
+      await p.locator(".enchanted").locator("..").click();
+      await p.waitForSelector('#itemInfo:has-text("Sharpness V")');
+      await p.keyboard.press("Escape");
+      assert.equal(await p.locator("#itemInfo").isVisible(), false);
+      const toggle = p.getByRole("switch", { name: "Sneak" });
       await toggle.click();
       await p.waitForSelector("[role=switch][aria-checked=true]");
       await fits();
@@ -99,7 +122,7 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await p.waitForSelector("[role=switch][aria-checked=true]");
       await p.fill('[placeholder="/help"]', "/help");
       await click("Senden");
-      await p.waitForSelector('pre:text("Simuliert")');
+      await p.waitForSelector('pre:has-text("Simuliert")');
       await p.fill('[placeholder="/daily"]', "/daily");
       await click("Routine hinzufügen");
       await click("Aktiv");
@@ -109,7 +132,7 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await p.click('[aria-label="Löschen"]');
       await p.waitForSelector('[aria-label="Löschen"]', { state: "detached" });
       await click("Trennen");
-      await p.waitForSelector('pre:text("Getrennt")');
+      await p.waitForSelector('pre:has-text("Getrennt")');
       assert.equal(await p.locator(".slot").count(), 0);
       await click("Beitreten");
       await p.waitForSelector("[role=switch][aria-checked=false]");
@@ -132,6 +155,58 @@ test("Open AFK Demo", { timeout: 45000 }, async (t) => {
       await p.close();
     });
   }
+  await t.test(
+    "Terminal distinguishes identical messages and escapes incoming chat",
+    async () => {
+      const p = await b.newPage({ viewport: { width: 375, height: 800 } });
+      const account = {
+        id: 1,
+        name: "Tester",
+        online: false,
+        server: "",
+        tasks: [],
+        logs: [
+          "10:00:00  Alt",
+          ...["app", "minecraft", "command"].map((source) => ({
+            time: "10:01:00",
+            source,
+            message: "Verbunden",
+          })),
+        ],
+      };
+      await p.route("**/api", (route) =>
+        route.fulfill({ json: { accounts: [account], live: false } }),
+      );
+      await p.goto(url);
+      await p.getByText("Tester").click();
+      assert.deepEqual(await p.locator(".origin").allTextContents(), [
+        "Archiv",
+        "Open AFK",
+        "Minecraft",
+        "Befehl",
+      ]);
+      assert.equal(
+        await p
+          .locator(".entry")
+          .evaluateAll(
+            (rows) => new Set(rows.map((r) => getComputedStyle(r).color)).size,
+          ),
+        4,
+      );
+      account.logs.unshift({
+        time: "10:02:00",
+        source: "minecraft",
+        message: "<img src=x>",
+      });
+      await p.evaluate(() => api());
+      assert.equal(await p.locator("pre img").count(), 0);
+      assert.equal(
+        await p.locator(".message").first().textContent(),
+        "<img src=x>",
+      );
+      await p.close();
+    },
+  );
   await t.test("Gerätecode und Abbruch ohne Platzhalterkonto", async () => {
     const p = await b.newPage({ viewport: { width: 375, height: 800 } });
     p.setDefaultTimeout(3000);
@@ -188,6 +263,7 @@ test("Berlin schedule, pause and daily deduplication", () => {
 test("Live: cancel login and remove only one profile's token cache", async () => {
   const temp = fs.mkdtempSync(path.join(require("os").tmpdir(), "afk-delete-"));
   try {
+    fs.copyFileSync("items.js", path.join(temp, "items.js"));
     fs.copyFileSync("server.js", path.join(temp, "server.js"));
     fs.writeFileSync(path.join(temp, "login.js"), "setInterval(()=>{},1000)");
     const d = path.join(temp, ".private");
@@ -219,7 +295,7 @@ test("Live: cancel login and remove only one profile's token cache", async () =>
  const slots=[]
  slots[36]={displayName:"Bread",count:12,nbt:{private:"hidden"}}
  const bot={inventory:{slots},quickBarSlot:0,getControlState:key=>key==="sneak"}
- assert.deepEqual(playerState(bot).slots[36],{name:"Bread",count:12})
+ assert.deepEqual(playerState(bot).slots[36],{id:"bread",name:"Bread",count:12,enchantments:[],glint:false})
  slots[36]=null
  assert.equal(playerState(bot).slots[36],null)
  await assert.rejects(action({op:"sneak",id:1,enabled:true}))
@@ -239,4 +315,28 @@ test("Live: cancel login and remove only one profile's token cache", async () =>
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
+});
+test("Stored and regular enchantments, explicit glint override", () => {
+  const { describe } = require("./items");
+  const registry = { enchantments: { 4: { displayName: "Protection" } } };
+  const item = {
+    name: "enchanted_book",
+    count: 1,
+    componentMap: new Map([
+      [
+        "stored_enchantments",
+        { data: { enchantments: [{ id: 4, level: 3 }] } },
+      ],
+    ]),
+  };
+  assert.deepEqual(describe(item, registry).enchantments, [
+    { name: "Protection", level: 3 },
+  ]);
+  item.componentMap.set("enchantment_glint_override", { data: false });
+  assert.equal(describe(item, registry).glint, false);
+  assert.equal(
+    describe({ name: "pickaxe", enchants: [{ name: "silk_touch", lvl: 1 }] })
+      .enchantments[0].name,
+    "Silk Touch",
+  );
 });
